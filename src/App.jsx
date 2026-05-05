@@ -46,9 +46,26 @@ const DEFAULT_STATE = {
 
 // -- Component ----------------------------------------------------------------
 export default function Dashboard() {
-  const [state, setState] = useState(DEFAULT_STATE);
-  const [loaded, setLoaded] = useState(false);
-  const [completing, setCompleting] = useState({});  // id -> true while animating out
+  // 1. We load the data IMMEDIATELY when the app starts, instead of waiting
+  const [state, setState] = useState(() => {
+    try {
+      const saved = localStorage.getItem('dashboard:state');
+      if (saved) {
+        const parsed = JSON.parse(saved);
+        return {
+          tasks: parsed.tasks || [],
+          completionHistory: parsed.completionHistory || {},
+          recurringStreaks: parsed.recurringStreaks || {},
+        };
+      }
+    } catch (e) {
+      console.error('Failed to load data', e);
+    }
+    return DEFAULT_STATE;
+  });
+
+  const [loaded, setLoaded] = useState(true); // App is instantly loaded now!
+  const [completing, setCompleting] = useState({});
   const [newText, setNewText] = useState('');
   const [newType, setNewType] = useState('once');
   const [newDue, setNewDue] = useState('');
@@ -56,50 +73,24 @@ export default function Dashboard() {
   const [showDone, setShowDone] = useState(false);
   const [showLater, setShowLater] = useState(false);
   const [showCatalog, setShowCatalog] = useState(false);
-  const [catalogFilter, setCatalogFilter] = useState('all'); // 'all' | '7d' | 'month' | 'custom'
+  const [catalogFilter, setCatalogFilter] = useState('all'); 
   const [catalogSearch, setCatalogSearch] = useState('');
   const [catalogFromDate, setCatalogFromDate] = useState('');
   const [catalogToDate, setCatalogToDate] = useState('');
   const [expandedTaskId, setExpandedTaskId] = useState(null);
-  // Done Today expansion uses the entry's completedAt timestamp as key
-  // since (id + completedAt) is the unique identifier for a completion.
   const [expandedDoneAt, setExpandedDoneAt] = useState(null);
-  // Undo system: when a destructive action happens, snapshot the previous
-  // state into `undo`. The toast shows for ~6s; clicking the toast restores
-  // the snapshot. Only one undo at a time — a new action replaces the
-  // previous opportunity (which is honest: you already moved past it).
-  const [undo, setUndo] = useState(null); // { snapshot, label, expires }
+  const [undo, setUndo] = useState(null); 
   const undoTimerRef = useRef(null);
   const inputRef = useRef(null);
 
-  // Load on mount
+  // 2. We only need ONE useEffect now, just to save when things change
   useEffect(() => {
-    (async () => {
-      try {
-        const r = await window.storage.get('dashboard:state');
-        if (r && r.value) {
-          const parsed = JSON.parse(r.value);
-          setState({
-            tasks: parsed.tasks || [],
-            completionHistory: parsed.completionHistory || {},
-            recurringStreaks: parsed.recurringStreaks || {},
-          });
-        }
-      } catch (e) {
-        // No saved state yet — fine, start fresh
-      } finally {
-        setLoaded(true);
-      }
-    })();
-  }, []);
-
-  // Save on every change (after initial load)
-  useEffect(() => {
-    if (!loaded) return;
-    (async () => {
-      try { await window.storage.set('dashboard:state', JSON.stringify(state)); } catch (e) {}
-    })();
-  }, [state, loaded]);
+    try {
+      localStorage.setItem('dashboard:state', JSON.stringify(state));
+    } catch (e) {
+      console.error('Failed to save dashboard state:', e);
+    }
+  }, [state]);
 
   // Escape key closes any expanded task or Done Today detail
   useEffect(() => {
